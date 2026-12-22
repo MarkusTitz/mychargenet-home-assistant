@@ -63,9 +63,34 @@ Bei Gesamtbezug inklusive Ladung dürfen `grid_power_entity` und
 getrennte Phasensensoren.
 Quellenfreigabe und Automatik bleiben eigene Vorgänge.
 
+## Speicher: Ladestand und Richtung
+
+`battery_soc_entity` ist optional. Der Sensor muss die Einheit `%` und einen Wert
+von 0 bis 100 liefern. Ist der Wert älter als `soc_max_entity_age_seconds`
+(Standard 900 Sekunden), wird nur der Ladestand weggelassen; andere Messwerte
+werden weiter übertragen.
+
+`battery_direction` legt fest, was ein positiver Wert der Speicherleistung bedeutet:
+
+| Auswahl | Positiver Wert | Negativer Wert |
+| --- | --- | --- |
+| `unbekannt` (Standard) | offen | offen |
+| `plus_entlaedt` | Speicher entlädt | Speicher lädt |
+| `plus_laedt` | Speicher lädt | Speicher entlädt |
+
+Ladestand und Richtung dienen der Anzeige. Sie ändern weder die Sensorzuordnung
+noch die Quellenfreigabe im Portal.
+
+## Geräte-Lebenszeichen (optional)
+
+Manche Integrationen melden einen Sensor nur bei einer Wertänderung. Mit
+`heartbeat_entity` kann ein anderer, regelmäßig wechselnder Sensor desselben
+Home-Assistant-Geräts bestätigen, dass das Gerät weiter antwortet. Das Feld leer
+lassen, wenn es nicht benötigt wird. Wer es setzt oder ändert, muss die Zuordnung
+im Portal erneut bestätigen und die Quelle erneut freigeben lassen.
+
 ## Update erkennen
 
-Version **0.4.0** meldet im Portal den Agenten
-**0.7.0-ha-m13-field-meta-v1**; beim Update bleibt die gespeicherte
+Version **0.7.0** meldet im Portal den Agenten
+**0.7.0-ha-edge-speicher-1-field-meta-v1**; beim Update bleibt die gespeicherte
 Geräteidentität erhalten und eine erneute Kopplung ist nicht erforderlich.
-Die Verteilung erfolgt erst nach einer gesonderten Veröffentlichung.

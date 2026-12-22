@@ -1,0 +1,67 @@
+configuration:
+  pairing_code:
+    name: Pairing code
+    description: One-time portal code. Clear after successful pairing; the device identity is retained.
+  poll_interval_seconds:
+    name: Poll interval (seconds)
+    description: Interval between read-only sensor polls, 2 to 3600 seconds.
+  max_entity_age_seconds:
+    name: Maximum measurement age (seconds)
+    description: Power value age limit, 10 to 300 seconds. Does not extend control authorization.
+  phase_max_entity_age_seconds:
+    name: Maximum phase diagnostic age (seconds)
+    description: Retention for older phase diagnostics, 120 to 7200 seconds.
+  grid_power_entity:
+    name: Grid power
+    description: Power sensor in W, kW or MW. Positive means import; control field requires sensor.*.
+  building_power_entity:
+    name: Building power
+    description: Power sensor in W, kW or MW. Confirm measurement scope in the portal; control field requires sensor.*.
+  pv_power_entity:
+    name: PV power
+    description: Optional power sensor in W, kW or MW.
+  battery_power_entity:
+    name: Battery power
+    description: Optional power sensor in W, kW or MW. Select its matching direction below.
+  battery_soc_entity:
+    name: Battery state of charge
+    description: Optional sensor with unit % and value 0 to 100. Leave empty to omit state of charge.
+  battery_direction:
+    name: Battery power direction
+    description: unbekannt leaves direction unknown; plus_entlaedt means positive discharges and negative charges; plus_laedt means positive charges and negative discharges.
+  soc_max_entity_age_seconds:
+    name: Maximum state of charge age (seconds)
+    description: Last value change or report must be within this interval. Default 900, range 120 to 7200 seconds; otherwise omit state of charge.
+  available_power_entity:
+    name: Available charging power
+    description: Optional power sensor in W, kW or MW. Does not authorize a source or control.
+  phase_l1_entity:
+    name: L1 power
+    description: Optional sensor.* for phase L1 in W, kW or MW.
+  phase_l2_entity:
+    name: L2 power
+    description: Optional sensor.* for phase L2 in W, kW or MW.
+  phase_l3_entity:
+    name: L3 power
+    description: Optional sensor.* for phase L3 in W, kW or MW.
+  phase_l1_voltage_entity:
+    name: L1 voltage
+    description: Optional phase L1 sensor in V or kV.
+  phase_l2_voltage_entity:
+    name: L2 voltage
+    description: Optional phase L2 sensor in V or kV.
+  phase_l3_voltage_entity:
+    name: L3 voltage
+    description: Optional phase L3 sensor in V or kV.
+  phase_l1_current_entity:
+    name: L1 current
+    description: Optional phase L1 sensor in A or mA.
+  phase_l2_current_entity:
+    name: L2 current
+    description: Optional phase L2 sensor in A or mA.
+  phase_l3_current_entity:
+    name: L3 current
+    description: Optional phase L3 sensor in A or mA.
+  heartbeat_entity:
+    name: Device heartbeat
+    description: Optional independent sensor.* on the same HA device. Changes require central confirmation and source authorization again.

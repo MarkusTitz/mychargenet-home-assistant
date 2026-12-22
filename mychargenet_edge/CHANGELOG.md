@@ -1,5 +1,13 @@
 # Änderungsprotokoll
 
+## 0.7.0
+
+- Neu: Ladestand des Speichers in Prozent (`battery_soc_entity`).
+- Neu: Richtung der Speicherleistung (`battery_direction`), damit Laden und Entladen richtig angezeigt werden.
+- Neu: optionales Geräte-Lebenszeichen (`heartbeat_entity`). Es bleibt leer, solange es nicht ausgewählt wird.
+- Namen und kurze Hilfetexte für alle Einstellungen auf Deutsch und Englisch.
+- Bestehende Einstellungen, Geräteidentität und Kopplung bleiben beim Update erhalten.
+
 ## 0.4.0
 
 - Überträgt Feldqualität und HA-Sensorzuordnung für die getrennte Zählerquellenfreigabe im Portal.
