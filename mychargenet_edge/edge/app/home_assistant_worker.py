@@ -69,12 +69,14 @@ def configured_entities(settings) -> dict[str, str]:
     return result
 
 
-def configuration_revision(entity_map: dict[str, str]) -> str:
+def configuration_revision(entity_map: dict[str, str], heartbeat_entity: str = "") -> str:
     control_map = {
         field: entity_map[field]
         for field in CONTROL_REVISION_FIELDS
         if entity_map.get(field)
     }
+    if heartbeat_entity:
+        control_map["heartbeat_entity"] = heartbeat_entity
     canonical = json.dumps(control_map, sort_keys=True, separators=(",", ":"))
     return f"ha-control:{hashlib.sha256(canonical.encode('utf-8')).hexdigest()}"
 
@@ -118,6 +120,45 @@ FUTURE_TOLERANCE_SECONDS = 5
 TIME_BASIS_HA = "ha_state_changed"
 REQUIRED_MEASUREMENT_PROTOCOL = "field-meta-v1"
 QUALITY_UNAVAILABLE = "unavailable"
+BATTERY_SIGN_CONVENTIONS = {
+    "unbekannt": None,
+    "plus_entlaedt": "positive_discharge_negative_charge",
+    "plus_laedt": "positive_charge_negative_discharge",
+}
+
+
+def battery_sign_convention(settings) -> str | None:
+    direction = getattr(settings, "ha_battery_direction", "unbekannt")
+    if not isinstance(direction, str) or direction not in BATTERY_SIGN_CONVENTIONS:
+        raise ValueError(
+            "Ungültige Richtung Speicherleistung (battery_direction). "
+            "Erlaubt: unbekannt, plus_entlaedt, plus_laedt. Bitte korrigieren und neu starten."
+        )
+    return BATTERY_SIGN_CONVENTIONS[direction]
+
+
+def battery_soc_percent(state: dict, observed_at: datetime, max_age: int) -> float:
+    """Anzeigewert; seine Meldung darf ausschließlich den SOC bestätigen."""
+    if not isinstance(state, dict) or not isinstance(state.get("attributes"), dict):
+        raise ValueError("invalid_home_assistant_soc")
+    if str(state["attributes"].get("unit_of_measurement") or "").strip() != "%":
+        raise ValueError("unsupported_home_assistant_soc_unit")
+    if isinstance(state.get("state"), bool):
+        raise ValueError("invalid_home_assistant_soc")
+    value = float(state["state"])
+    if not math.isfinite(value) or not 0 <= value <= 100:
+        raise ValueError("invalid_home_assistant_soc")
+    # last_updated kann eine reine Attributänderung sein und bestätigt keinen SOC.
+    # Jeder Zeitnachweis wird unabhängig geprüft: ein defekter Zeitstempel darf
+    # einen gültigen anderen Nachweis nicht verdecken. Zukunft zählt nicht als frisch.
+    for key in ("last_changed", "last_reported"):
+        try:
+            timestamp = _parse_timestamp(state.get(key))
+        except ValueError:
+            continue
+        if 0 <= (observed_at - timestamp).total_seconds() <= max_age:
+            return value
+    raise ValueError("stale_home_assistant_soc")
 
 
 def _parse_timestamp(raw) -> datetime:
@@ -162,6 +203,7 @@ def classify_field(field: str, changed_at: datetime, reported_at: datetime | Non
 
 async def collect_measurement(settings, now: datetime | None = None) -> tuple[dict, int]:
     entity_map = configured_entities(settings)
+    convention = battery_sign_convention(settings)
     if not entity_map:
         raise RuntimeError("home_assistant_no_entities")
     observed_at = now or datetime.now(UTC)
@@ -172,9 +214,36 @@ async def collect_measurement(settings, now: datetime | None = None) -> tuple[di
     reported_only = []
     skipped = 0
     last_error = None
+    soc_values = {}
     headers = {"Authorization": f"Bearer {settings.home_assistant_token}"}
     async with httpx.AsyncClient(timeout=10, headers=headers, follow_redirects=False) as client:
+        heartbeat = str(getattr(settings, "ha_heartbeat_entity", "") or "").strip().lower()
+        alive_at, devices = None, {}
+        if heartbeat:
+            if not re.fullmatch(r"sensor\.[a-z0-9_]+", heartbeat):
+                raise ValueError("invalid_home_assistant_heartbeat_entity")
+            # Entity IDs are validated before embedding them in the read-only HA template.
+            # Never infer device membership from a name or from the add-on host.
+            try:
+                ids = sorted(set(entity_map.values()) | {heartbeat})
+                template = "{{ {" + ", ".join(f"'{e}': device_id('{e}')" for e in ids) + "} | to_json }}"
+                response = await client.post(f"{settings.home_assistant_url.rstrip('/')}/template", json={"template": template})
+                response.raise_for_status()
+                devices = json.loads(response.text)
+                if not isinstance(devices, dict):
+                    raise ValueError("invalid_home_assistant_devices")
+                response = await client.get(f"{settings.home_assistant_url.rstrip('/')}/states/{heartbeat}")
+                response.raise_for_status()
+                hb_state = response.json()
+                if str(hb_state.get("state", "")).lower() in {"", "unknown", "unavailable"}:
+                    raise ValueError("unavailable_home_assistant_heartbeat")
+                alive_at = state_timestamp(hb_state)
+                if not 0 <= (observed_at - alive_at).total_seconds() <= 60:
+                    alive_at = None
+            except (httpx.HTTPError, ValueError, TypeError, AttributeError):
+                alive_at, devices = None, {}
         for field, entity_id in entity_map.items():
+            changed_at = None
             try:
                 response = await client.get(
                     f"{settings.home_assistant_url.rstrip('/')}/states/{quote(entity_id, safe='._')}"
@@ -185,21 +254,30 @@ async def collect_measurement(settings, now: datetime | None = None) -> tuple[di
                     raise ValueError("invalid_home_assistant_state")
                 changed_at = state_timestamp(state)
                 reported_at = state_reported_timestamp(state)
-                quality = classify_field(field, changed_at, reported_at, observed_at, settings)
+                device_confirmed = bool(alive_at and entity_id != heartbeat and devices.get(heartbeat)
+                    and devices.get(entity_id) == devices[heartbeat])
+                if device_confirmed:
+                    if changed_at > observed_at or (reported_at and reported_at > observed_at):
+                        raise ValueError("future_home_assistant_state")
+                    quality = QUALITY_FRESH
+                else:
+                    quality = classify_field(field, changed_at, reported_at, observed_at, settings)
                 value = electrical_value(field, state)
                 meta = {
                     "quality": quality,
-                    "time_basis": TIME_BASIS_HA,
+                    "time_basis": "ha_device_alive" if device_confirmed else TIME_BASIS_HA,
                     "changed_at": changed_at.isoformat(),
                     "reported_at": reported_at.isoformat() if reported_at else None,
                 }
+                if device_confirmed:
+                    meta["device_alive_at"] = alive_at.isoformat()
                 if quality == QUALITY_CONFIRMED:
                     meta["value"] = value  # Lebenszeichen, nicht als Messfeld
                     reported_only.append(reported_at)
                 else:
                     values[field] = value
                     if quality == QUALITY_FRESH:
-                        (fresh_phase if field.startswith("phase_") else fresh_primary).append(changed_at)
+                        (fresh_phase if field.startswith("phase_") else fresh_primary).append(alive_at if device_confirmed else changed_at)
                 field_meta[field] = meta
             except (httpx.HTTPError, ValueError, TypeError) as exc:
                 skipped += 1
@@ -208,6 +286,22 @@ async def collect_measurement(settings, now: datetime | None = None) -> tuple[di
                 # weiter als aktuell zeigt. changed_at = Beobachtungszeit, kein Wert.
                 field_meta[field] = {"quality": QUALITY_UNAVAILABLE, "time_basis": TIME_BASIS_HA,
                                      "changed_at": observed_at.isoformat(), "reported_at": None}
+        # Separater, optionaler Anzeigepfad: nie field_meta, Sensorbindung,
+        # Revision oder Zeitanker ergänzen; Fehler lassen alle Leistungswerte stehen.
+        soc_entity = str(getattr(settings, "ha_battery_soc_entity", "") or "").strip().lower()
+        if soc_entity and (values or reported_only):
+            try:
+                if not ENTITY_ID_PATTERN.fullmatch(soc_entity):
+                    raise ValueError("invalid_home_assistant_soc_entity_id")
+                response = await client.get(
+                    f"{settings.home_assistant_url.rstrip('/')}/states/{quote(soc_entity, safe='._')}"
+                )
+                response.raise_for_status()
+                soc_values["battery_soc_percent"] = battery_soc_percent(
+                    response.json(), observed_at, getattr(settings, "ha_soc_max_entity_age_seconds", 900)
+                )
+            except (httpx.HTTPError, ValueError, TypeError, KeyError, OverflowError):
+                skipped += 1
     if not values and not reported_only:
         if isinstance(last_error, httpx.HTTPError):
             raise last_error
@@ -219,12 +313,15 @@ async def collect_measurement(settings, now: datetime | None = None) -> tuple[di
         anchor = [datetime.fromisoformat(field_meta[f]["changed_at"]) for f in values]
     return {
         "sample_kind": "live",
-        "config_revision": configuration_revision(entity_map),
+        "config_revision": configuration_revision(entity_map, heartbeat),
+        **({"home_assistant_heartbeat_entity": heartbeat} if heartbeat else {}),
         "home_assistant_entities": {f: entity_map[f] for f in CONTROL_REVISION_FIELDS if f in entity_map},
         "sampled_at": min(anchor).isoformat(),
         "observed_at": observed_at.isoformat(),
         "field_meta": field_meta,
         **values,
+        **soc_values,
+        **({"battery_sign_convention": convention} if convention and "battery_power_w" in entity_map else {}),
     }, skipped
 
 
@@ -245,7 +342,7 @@ class CloudProtocolUnsupported(RuntimeError):
     pass
 
 
-PROTOCOL_STATE = {"confirmed": False}
+PROTOCOL_STATE = {"confirmed": False, "device_alive": False}
 
 
 def measurement_protocol_status() -> str:
@@ -257,7 +354,8 @@ def measurement_protocol_status() -> str:
 
 
 async def ensure_measurement_protocol(settings, credential: str) -> None:
-    if PROTOCOL_STATE["confirmed"]:
+    needs_device = bool(getattr(settings, "ha_heartbeat_entity", ""))
+    if PROTOCOL_STATE["confirmed"] and (not needs_device or PROTOCOL_STATE.get("device_alive")):
         return
     try:
         answer = await fetch_protocol(settings, credential)
@@ -268,6 +366,9 @@ async def ensure_measurement_protocol(settings, credential: str) -> None:
     protocols = answer.get("measurement_protocols") if isinstance(answer, dict) else None
     if not isinstance(protocols, list) or REQUIRED_MEASUREMENT_PROTOCOL not in protocols:
         raise CloudProtocolUnsupported("cloud_protocol_unsupported")
+    if needs_device and "ha-device-alive-v1" not in protocols:
+        raise CloudProtocolUnsupported("cloud_protocol_unsupported")
+    PROTOCOL_STATE["device_alive"] = "ha-device-alive-v1" in protocols
     PROTOCOL_STATE["confirmed"] = True
 
 
@@ -287,6 +388,7 @@ def _cloud_error(exc: Exception) -> str:
 async def worker_loop(settings) -> None:
     identity_store = IdentityStore(settings.state_dir)
     try:
+        battery_sign_convention(settings)
         entity_map = configured_entities(settings)
         HEALTH_STATE["configured_entities"] = len(entity_map)
     except ValueError as exc:
@@ -294,6 +396,7 @@ async def worker_loop(settings) -> None:
             "Bitte die Add-on-Konfiguration auf passende Leistungssensoren ändern und das Add-on neu starten. "
             "Hilfsfelder dürfen andere gültige Domänen verwenden. Bis zur Korrektur werden keine HA-Messwerte übertragen."
             if str(exc) == "home_assistant_control_entity_requires_sensor_domain" else
+            str(exc) if "battery_direction" in str(exc) else
             "Ungültige Home-Assistant-Entitäts-ID. Bitte die Add-on-Konfiguration prüfen und das Add-on neu starten; "
             "bis zur Korrektur werden keine HA-Messwerte übertragen.")
         HEALTH_STATE.update(
@@ -339,12 +442,22 @@ async def worker_loop(settings) -> None:
                 payload,
             )
             # N-D2-1: jede Annahme muss das Protokoll erneut bestaetigen (z. B. Backend-Rueckrollung zur Laufzeit).
-            if not isinstance(answer, dict) or answer.get("measurement_protocol") != REQUIRED_MEASUREMENT_PROTOCOL:
+            if (not isinstance(answer, dict) or answer.get("measurement_protocol") != REQUIRED_MEASUREMENT_PROTOCOL
+                or (getattr(settings, "ha_heartbeat_entity", "")
+                    and (not isinstance(answer.get("measurement_protocols"), list)
+                        or "ha-device-alive-v1" not in answer["measurement_protocols"]))):
                 PROTOCOL_STATE["confirmed"] = False
+                PROTOCOL_STATE["device_alive"] = False
                 raise CloudProtocolUnsupported("cloud_protocol_unsupported")
         except asyncio.CancelledError:
             raise
         except Exception as exc:
+            if (getattr(settings, "ha_heartbeat_entity", "") and isinstance(exc, httpx.HTTPStatusError)
+                and exc.response.status_code in {404, 405, 422}):
+                # A rollback can reject the new schema before returning an acknowledgement.
+                # Recheck capabilities next cycle instead of retaining a stale confirmation.
+                PROTOCOL_STATE["confirmed"] = False
+                PROTOCOL_STATE["device_alive"] = False
             error_code = _cloud_error(exc)
             _record_error(error_code, "cloud")
             logger.warning("Cloud measurement send failed", extra={"error_code": error_code, "error_origin": "cloud"})

@@ -1,7 +1,9 @@
 import logging
 import re
+from typing import Literal
 from urllib.parse import urlparse
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -49,6 +51,9 @@ class Settings(BaseSettings):
     ha_building_power_entity: str = ""
     ha_pv_power_entity: str = ""
     ha_battery_power_entity: str = ""
+    ha_battery_soc_entity: str = ""
+    ha_battery_direction: Literal["unbekannt", "plus_entlaedt", "plus_laedt"] = "unbekannt"
+    ha_soc_max_entity_age_seconds: int = Field(default=900, ge=120, le=7200)
     ha_available_power_entity: str = ""
     ha_phase_l1_entity: str = ""
     ha_phase_l2_entity: str = ""
@@ -59,6 +64,7 @@ class Settings(BaseSettings):
     ha_phase_l1_current_entity: str = ""
     ha_phase_l2_current_entity: str = ""
     ha_phase_l3_current_entity: str = ""
+    ha_heartbeat_entity: str = ""
     ha_max_entity_age_seconds: int = 120
     ha_phase_max_entity_age_seconds: int = 1800
 

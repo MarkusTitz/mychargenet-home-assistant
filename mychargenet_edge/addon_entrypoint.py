@@ -7,10 +7,12 @@ from pathlib import Path
 OPTIONS_PATH = Path("/data/options.json")
 STATE_DIR = Path("/data/mychargenet-edge")
 ENTITY_OPTIONS = {
+    "heartbeat_entity": "EDGE_HA_HEARTBEAT_ENTITY",
     "grid_power_entity": "EDGE_HA_GRID_POWER_ENTITY",
     "building_power_entity": "EDGE_HA_BUILDING_POWER_ENTITY",
     "pv_power_entity": "EDGE_HA_PV_POWER_ENTITY",
     "battery_power_entity": "EDGE_HA_BATTERY_POWER_ENTITY",
+    "battery_soc_entity": "EDGE_HA_BATTERY_SOC_ENTITY",
     "available_power_entity": "EDGE_HA_AVAILABLE_POWER_ENTITY",
     "phase_l1_entity": "EDGE_HA_PHASE_L1_ENTITY",
     "phase_l2_entity": "EDGE_HA_PHASE_L2_ENTITY",
@@ -31,6 +33,12 @@ def load_options() -> dict:
 
 
 def configure_environment(options: dict) -> None:
+    direction = options.get("battery_direction", "unbekannt")
+    if not isinstance(direction, str) or direction not in {"unbekannt", "plus_entlaedt", "plus_laedt"}:
+        raise RuntimeError(
+            "Ungültige Richtung Speicherleistung (battery_direction). "
+            "Erlaubt: unbekannt, plus_entlaedt, plus_laedt. Bitte korrigieren und neu starten."
+        )
     supervisor_token = os.environ.get("SUPERVISOR_TOKEN", "")
     if not supervisor_token:
         raise RuntimeError("Home Assistant API access token is unavailable")
@@ -40,7 +48,7 @@ def configure_environment(options: dict) -> None:
             "https://api.mychargenet.com",
         ),
         "EDGE_PAIRING_CODE": str(options.get("pairing_code") or ""),
-        "EDGE_FIRMWARE_VERSION": "0.7.0-ha-m13-field-meta-v1",
+        "EDGE_FIRMWARE_VERSION": "0.7.0-ha-edge-speicher-1-field-meta-v1",
         "EDGE_HARDWARE_PROFILE": "home_assistant",
         "EDGE_STATE_DIR": str(STATE_DIR),
         "EDGE_HEARTBEAT_INTERVAL_SECONDS": "30",
@@ -56,6 +64,8 @@ def configure_environment(options: dict) -> None:
         "EDGE_HA_PHASE_MAX_ENTITY_AGE_SECONDS": str(
             options.get("phase_max_entity_age_seconds") or 1800
         ),
+        "EDGE_HA_BATTERY_DIRECTION": direction,
+        "EDGE_HA_SOC_MAX_ENTITY_AGE_SECONDS": str(options.get("soc_max_entity_age_seconds", 900)),
     })
     for option_name, environment_name in ENTITY_OPTIONS.items():
         os.environ[environment_name] = str(options.get(option_name) or "")

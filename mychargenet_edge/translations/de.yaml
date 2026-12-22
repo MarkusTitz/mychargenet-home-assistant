@@ -1,0 +1,67 @@
+configuration:
+  pairing_code:
+    name: Kopplungscode
+    description: Einmaliger Code aus dem Portal. Nach erfolgreicher Kopplung leeren; die Geräteidentität bleibt erhalten.
+  poll_interval_seconds:
+    name: Abfrageabstand (Sekunden)
+    description: Abstand zwischen lesenden Sensorabfragen, 2 bis 3600 Sekunden.
+  max_entity_age_seconds:
+    name: Höchstalter Messwerte (Sekunden)
+    description: Altersgrenze für Leistungswerte, 10 bis 300 Sekunden. Verlängert keine Steuerfreigabe.
+  phase_max_entity_age_seconds:
+    name: Höchstalter Phasendiagnose (Sekunden)
+    description: Haltefrist für ältere Phasenwerte zur Diagnose, 120 bis 7200 Sekunden.
+  grid_power_entity:
+    name: Netzleistung
+    description: Leistungssensor in W, kW oder MW. Positiv bedeutet Netzbezug; Regelfeld muss sensor.* sein.
+  building_power_entity:
+    name: Gebäudeleistung
+    description: Leistungssensor in W, kW oder MW. Messumfang im Portal bestätigen; Regelfeld muss sensor.* sein.
+  pv_power_entity:
+    name: PV-Leistung
+    description: Optionaler Leistungssensor in W, kW oder MW.
+  battery_power_entity:
+    name: Speicherleistung
+    description: Optionaler Leistungssensor in W, kW oder MW. Passende Richtung darunter auswählen.
+  battery_soc_entity:
+    name: Ladestand Speicher
+    description: Optionaler Sensor mit Einheit % und Wert 0 bis 100. Leer lässt den Ladestand weg.
+  battery_direction:
+    name: Richtung Speicherleistung
+    description: unbekannt lässt die Richtung offen; plus_entlaedt bedeutet Plus entlädt und Minus lädt; plus_laedt bedeutet Plus lädt und Minus entlädt.
+  soc_max_entity_age_seconds:
+    name: Höchstalter Ladestand (Sekunden)
+    description: Letzte Wertänderung oder Meldung muss innerhalb dieser Frist liegen. Standard 900, erlaubt 120 bis 7200 Sekunden; sonst Ladestand weglassen.
+  available_power_entity:
+    name: Verfügbare Ladeleistung
+    description: Optionaler Leistungssensor in W, kW oder MW. Keine automatische Quellen- oder Steuerfreigabe.
+  phase_l1_entity:
+    name: Leistung L1
+    description: Optionaler sensor.* für Phase L1 in W, kW oder MW.
+  phase_l2_entity:
+    name: Leistung L2
+    description: Optionaler sensor.* für Phase L2 in W, kW oder MW.
+  phase_l3_entity:
+    name: Leistung L3
+    description: Optionaler sensor.* für Phase L3 in W, kW oder MW.
+  phase_l1_voltage_entity:
+    name: Spannung L1
+    description: Optionaler Sensor für Phase L1 in V oder kV.
+  phase_l2_voltage_entity:
+    name: Spannung L2
+    description: Optionaler Sensor für Phase L2 in V oder kV.
+  phase_l3_voltage_entity:
+    name: Spannung L3
+    description: Optionaler Sensor für Phase L3 in V oder kV.
+  phase_l1_current_entity:
+    name: Strom L1
+    description: Optionaler Sensor für Phase L1 in A oder mA.
+  phase_l2_current_entity:
+    name: Strom L2
+    description: Optionaler Sensor für Phase L2 in A oder mA.
+  phase_l3_current_entity:
+    name: Strom L3
+    description: Optionaler Sensor für Phase L3 in A oder mA.
+  heartbeat_entity:
+    name: Geräte-Lebenszeichen
+    description: Optionaler unabhängiger sensor.* desselben HA-Geräts. Änderung benötigt zentrale Bestätigung und erneute Quellenfreigabe.
