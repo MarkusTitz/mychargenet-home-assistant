@@ -68,7 +68,8 @@ Quellenfreigabe und Automatik bleiben eigene Vorgänge.
 `battery_soc_entity` ist optional. Der Sensor muss die Einheit `%` und einen Wert
 von 0 bis 100 liefern. Ist der Wert älter als `soc_max_entity_age_seconds`
 (Standard 900 Sekunden), wird nur der Ladestand weggelassen; andere Messwerte
-werden weiter übertragen.
+werden weiter übertragen. Ein gleichbleibender Ladestand gilt als aktuell, solange
+die Integration ihn laufend meldet.
 
 `battery_direction` legt fest, was ein positiver Wert der Speicherleistung bedeutet:
 
@@ -91,6 +92,6 @@ im Portal erneut bestätigen und die Quelle erneut freigeben lassen.
 
 ## Update erkennen
 
-Version **0.7.0** meldet im Portal den Agenten
-**0.7.0-ha-edge-speicher-1-field-meta-v1**; beim Update bleibt die gespeicherte
+Version **0.7.1** meldet im Portal den Agenten
+**0.7.1-ha-field-meta-v1**; beim Update bleibt die gespeicherte
 Geräteidentität erhalten und eine erneute Kopplung ist nicht erforderlich.
