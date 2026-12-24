@@ -1,5 +1,10 @@
 # Änderungsprotokoll
 
+## 0.7.1
+
+- Behoben: Ein Ladestand, der längere Zeit gleich bleibt (zum Beispiel bei leerem Speicher), wird weiter übertragen, solange die Integration ihn laufend meldet.
+- Einstellungen, Geräteidentität und Kopplung bleiben beim Update erhalten.
+
 ## 0.7.0
 
 - Neu: Ladestand des Speichers in Prozent (`battery_soc_entity`).

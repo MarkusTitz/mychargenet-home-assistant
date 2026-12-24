@@ -48,7 +48,7 @@ def configure_environment(options: dict) -> None:
             "https://api.mychargenet.com",
         ),
         "EDGE_PAIRING_CODE": str(options.get("pairing_code") or ""),
-        "EDGE_FIRMWARE_VERSION": "0.7.0-ha-edge-speicher-1-field-meta-v1",
+        "EDGE_FIRMWARE_VERSION": "0.7.1-ha-field-meta-v1",
         "EDGE_HARDWARE_PROFILE": "home_assistant",
         "EDGE_STATE_DIR": str(STATE_DIR),
         "EDGE_HEARTBEAT_INTERVAL_SECONDS": "30",

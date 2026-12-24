@@ -297,10 +297,44 @@ async def collect_measurement(settings, now: datetime | None = None) -> tuple[di
                     f"{settings.home_assistant_url.rstrip('/')}/states/{quote(soc_entity, safe='._')}"
                 )
                 response.raise_for_status()
-                soc_values["battery_soc_percent"] = battery_soc_percent(
-                    response.json(), observed_at, getattr(settings, "ha_soc_max_entity_age_seconds", 900)
-                )
-            except (httpx.HTTPError, ValueError, TypeError, KeyError, OverflowError):
+                soc_state = response.json()
+                soc_max_age = getattr(settings, "ha_soc_max_entity_age_seconds", 900)
+                # Bezug ist die Uhrzeit NACH der jeweiligen Antwort: Meldet die Integration während des Zyklus,
+                # läge ihre Zeit sonst scheinbar in der Zukunft und der gültige SOC entfiele.
+                soc_observed_at = now or datetime.now(UTC)
+                try:
+                    soc_value = battery_soc_percent(soc_state, soc_observed_at, soc_max_age)
+                except ValueError as exc:
+                    if str(exc) != "stale_home_assistant_soc":
+                        raise
+                    # Nur ein altersbedingt abgelehnter SOC darf nachgelesen werden;
+                    # fehlende/defekte oder zukünftige Zeiten sind kein Altersbeleg.
+                    timestamps = []
+                    for key in ("last_changed", "last_reported"):
+                        try:
+                            timestamps.append(_parse_timestamp(soc_state.get(key)))
+                        except ValueError:
+                            continue
+                    if not timestamps or any(timestamp > soc_observed_at for timestamp in timestamps):
+                        raise
+                    template = (
+                        "{% set s = states['" + soc_entity + "'] %}"
+                        "{{ {'state': s.state, 'attributes': {'unit_of_measurement': "
+                        "s.attributes.get('unit_of_measurement')}, "
+                        "'last_changed': s.last_changed.isoformat(), "
+                        "'last_reported': s.last_reported.isoformat()} | to_json }}"
+                    )
+                    # Gesamte Zusatzabfrage auf die bestehende Einzelabruf-Frist
+                    # begrenzen, auch bei einer nur tröpfelnden HTTP-Antwort.
+                    async with asyncio.timeout(10):
+                        response = await client.post(
+                            f"{settings.home_assistant_url.rstrip('/')}/template", json={"template": template}
+                        )
+                        response.raise_for_status()
+                        soc_observed_at = now or datetime.now(UTC)
+                        soc_value = battery_soc_percent(json.loads(response.text), soc_observed_at, soc_max_age)
+                soc_values["battery_soc_percent"] = soc_value
+            except (httpx.HTTPError, TimeoutError, ValueError, TypeError, KeyError, OverflowError):
                 skipped += 1
     if not values and not reported_only:
         if isinstance(last_error, httpx.HTTPError):
